@@ -18,12 +18,20 @@ router = APIRouter(tags=["market-data"])
 @router.get("/data-providers")
 def list_data_providers(settings: Settings = Depends(get_settings)) -> list[dict[str, Any]]:
     service = MarketDataSnapshotService(settings)
-    return [_provider_dict(service)]
+    return [
+        _provider_dict(service, "ashare-foundation"),
+        _provider_dict(service, "freestockdb"),
+    ]
+
+
+@router.get("/data-providers/ashare-foundation/status")
+def foundation_status(settings: Settings = Depends(get_settings)) -> dict[str, Any]:
+    return _provider_dict(MarketDataSnapshotService(settings), "ashare-foundation")
 
 
 @router.get("/data-providers/freestockdb/status")
 def freestockdb_status(settings: Settings = Depends(get_settings)) -> dict[str, Any]:
-    return _provider_dict(MarketDataSnapshotService(settings))
+    return _provider_dict(MarketDataSnapshotService(settings), "freestockdb")
 
 
 @router.post("/market-data-snapshots", status_code=status.HTTP_201_CREATED)
@@ -32,8 +40,6 @@ def create_market_data_snapshot(
     session: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
-    if not settings.freestockdb_enabled:
-        raise HTTPException(status_code=503, detail="FreeStockDB provider is disabled")
     service = MarketDataSnapshotService(settings)
     try:
         record = service.create_snapshot(
@@ -41,9 +47,11 @@ def create_market_data_snapshot(
             start_date=payload.start_date,
             end_date=payload.end_date,
             lookback_days=payload.lookback_days,
+            provider_code=payload.provider_code,
         )
     except (MarketDataSnapshotError, ValueError) as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        code = 503 if "disabled" in str(error).lower() else 422
+        raise HTTPException(status_code=code, detail=str(error)) from error
     return market_data_snapshot_dict(record)
 
 
@@ -52,8 +60,7 @@ def list_market_data_snapshots(
     session: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
     return [
-        market_data_snapshot_dict(item)
-        for item in MarketDataSnapshotRepository(session).list()
+        market_data_snapshot_dict(item) for item in MarketDataSnapshotRepository(session).list()
     ]
 
 
@@ -95,8 +102,11 @@ def market_data_snapshot_dict(record: MarketDataSnapshot) -> dict[str, Any]:
     }
 
 
-def _provider_dict(service: MarketDataSnapshotService) -> dict[str, Any]:
-    status_value = service.status()
+def _provider_dict(
+    service: MarketDataSnapshotService,
+    provider_code: str | None = None,
+) -> dict[str, Any]:
+    status_value = service.status(provider_code)
     return {
         "provider_code": status_value["provider_code"],
         "configured": status_value["configured"],
@@ -109,6 +119,7 @@ def _provider_dict(service: MarketDataSnapshotService) -> dict[str, Any]:
         "minute_instrument_count": status_value["minute_instrument_count"],
         "capabilities": status_value["capabilities"],
         "limitations": status_value["limitations"],
+        "metadata": status_value.get("metadata", {}),
         "checked_at": status_value["checked_at"],
         "error": status_value["error"],
     }

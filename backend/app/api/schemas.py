@@ -136,7 +136,7 @@ class SelectionRunRequest(BaseModel):
 
 
 class MarketDataSnapshotRequest(BaseModel):
-    provider_code: Literal["freestockdb"] = "freestockdb"
+    provider_code: Literal["ashare-foundation", "freestockdb"] = "ashare-foundation"
     start_date: date | None = None
     end_date: date | None = None
     lookback_days: int | None = Field(default=None, ge=30, le=5000)

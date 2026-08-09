@@ -8,7 +8,7 @@ Alphalens Reloaded、VectorBT、RQAlpha 与 Qlib。
 
 本仓库：
 
-- 不启动、停止或修改 FreeStockDB；如启用，仅通过本项目的本机只读行情适配器读取；
+- 正式日线默认只读统一 A 股数据基座；FreeStockDB 仅是显式启用的回退提供者；
 - 不连接或修改任何 KOL 研究台；
 - 不自动下单；
 - 不预测或承诺“明天必涨停”；
@@ -63,7 +63,8 @@ backend/app/
 │   ├── alphalens/
 │   ├── vectorbt/
 │   ├── rqalpha/
-│   └── qlib/
+│   ├── qlib/
+│   └── market_data/foundation/ # 统一日线数据基座只读适配器
 ├── api/                      # FastAPI 路由和请求 Schema
 ├── core/                     # 配置
 ├── data/                     # 数据契约、历史状态、新鲜度闸门
@@ -587,6 +588,8 @@ ASHARE_CORS_ORIGINS
 ASHARE_MIN_DAILY_COVERAGE_RATIO
 ASHARE_EXPECTED_UNIVERSE_SIZE
 ASHARE_SCHEDULER_ENABLED
+ASHARE_FOUNDATION_ENABLED
+ASHARE_FOUNDATION_ROOT
 ASHARE_FREESTOCKDB_ENABLED
 ASHARE_FREESTOCKDB_BASE_URL
 ASHARE_FREESTOCKDB_CONNECT_TIMEOUT_SECONDS
@@ -596,9 +599,28 @@ ASHARE_FREESTOCKDB_DEFAULT_LOOKBACK_DAYS
 ASHARE_FREESTOCKDB_MINUTE_LOOKBACK_DAYS
 ```
 
+## 统一 A 股数据基座（默认日线提供者）
+
+正式日线默认从 `ASHARE_FOUNDATION_ROOT`（默认 `F:\ai-data\ashare`）读取
+`current.json` 指向的不可变发布版本。每次行情快照会固定记录中央 `release_id`、
+数据集来源和内容哈希；本项目只物化本次实验实际消费的子集，不回写中央仓库。
+
+```powershell
+$env:ASHARE_FOUNDATION_ENABLED = "true"
+$env:ASHARE_FOUNDATION_ROOT = "F:\ai-data\ashare"
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/data-providers/ashare-foundation/status
+
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/market-data-snapshots `
+  -Method Post -ContentType "application/json" `
+  -Body '{"provider_code":"ashare-foundation","end_date":"2026-08-07","lookback_days":400}'
+```
+
+中央基座当前正式提供原始日线和前复权日线。分钟数据不在 v1 契约内；需要分钟特征时，
+只有在明确启用 FreeStockDB 后才按候选读取，否则系统按既有规则降级并记录缺失原因。
+
 ## FreeStockDB 只读行情提供者
 
-本项目可以把本机 FreeStockDB（默认 `http://127.0.0.1:7899`）作为日线和分钟线
+本项目可以把本机 FreeStockDB（默认 `http://127.0.0.1:7899`）作为显式回退和分钟线
 提供者。适配器只使用 HTTP 读取接口，不启动、停止、修改或写入 FreeStockDB，
 也不会读取其它仓库。日线先落成带 manifest 和 SHA-256 的不可覆盖 Parquet 快照，
 选股时只对前排候选按需读取并缓存分钟线。

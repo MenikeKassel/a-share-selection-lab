@@ -31,7 +31,7 @@ def test_market_data_provider_status_and_snapshot_list_are_readable_without_prov
     monkeypatch.setattr(
         MarketDataSnapshotService,
         "status",
-        lambda _self: {
+        lambda _self, *_args: {
             "provider_code": "freestockdb",
             "configured": True,
             "reachable": False,
