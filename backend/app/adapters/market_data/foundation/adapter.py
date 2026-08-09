@@ -21,8 +21,9 @@ class FoundationDailyAdapter:
 
     def __init__(self, root: Path):
         self.root = Path(root).expanduser().resolve()
+        self._pinned_release: dict[str, Any] | None = None
 
-    def _release(self) -> dict[str, Any]:
+    def _read_current_release(self) -> dict[str, Any]:
         pointer = self.root / "current.json"
         if not pointer.is_file():
             raise FileNotFoundError(f"A-share foundation pointer is missing: {pointer}")
@@ -30,6 +31,11 @@ class FoundationDailyAdapter:
         if not isinstance(value, dict) or not value.get("release_id"):
             raise ValueError(f"invalid A-share foundation pointer: {pointer}")
         return value
+
+    def _release(self) -> dict[str, Any]:
+        if self._pinned_release is None:
+            self._pinned_release = self._read_current_release()
+        return self._pinned_release
 
     def _dataset_path(self, dataset: str, release: dict[str, Any] | None = None) -> Path:
         selected = release or self._release()
@@ -113,6 +119,7 @@ class FoundationDailyAdapter:
         output["foundation_symbol"] = output["symbol"].astype(str)
         output["symbol"] = output["foundation_symbol"].str.split(".").str[0]
         output["source"] = "ashare-data-foundation"
+        output["foundation_release_id"] = str(self._release()["release_id"])
         output["volume_unit"] = "shares"
         output["limit_down"] = False
         output["one_word_limit_up"] = False

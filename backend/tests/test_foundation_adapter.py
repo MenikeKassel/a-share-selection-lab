@@ -76,6 +76,25 @@ def test_foundation_adapter_reads_current_release_without_writing_it(tmp_path) -
     assert daily["source"].unique().tolist() == ["ashare-data-foundation"]
 
 
+def test_foundation_adapter_pins_one_release_for_its_lifetime(tmp_path) -> None:
+    root = tmp_path / "foundation"
+    _foundation_fixture(root)
+    adapter = FoundationDailyAdapter(root)
+    status = adapter.status()
+
+    pointer = json.loads((root / "current.json").read_text(encoding="utf-8"))
+    pointer["release_id"] = "newer-release"
+    pointer["as_of"] = "2026-08-08"
+    (root / "current.json").write_text(json.dumps(pointer), encoding="utf-8")
+
+    daily = adapter.fetch_daily(
+        DailyBarsRequest(date(2026, 8, 6), date(2026, 8, 7), ("000001",))
+    )
+
+    assert status.metadata["release_id"] == "fixture-release"
+    assert daily["foundation_release_id"].unique().tolist() == ["fixture-release"]
+
+
 def test_snapshot_materializes_a_pinned_read_only_foundation_view(tmp_path) -> None:
     foundation = tmp_path / "foundation"
     _foundation_fixture(foundation)
